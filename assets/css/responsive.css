@@ -571,7 +571,15 @@
 /* =========================================================
 	MOBILE
 ========================================================= */
+@media (max-width: 768px) {
+    .hero-banner-christmas {
+        background-position: 65% center;
+    }
 
+    .hero-banner-christmas .hero-overlay {
+        background: rgba(10, 20, 35, 0.75);
+    }
+}
 @media (max-width: 767px) {
 	.container {
 		width: calc(100% - 32px);
@@ -1376,7 +1384,7 @@
 		justify-content: center;
 		overflow: hidden;
 		background: #10141a;
-		border: 1px solid rgba(0, 0, 0, .08);
+		border: 1.2px solid rgba(0, 0, 0, .08);
 		box-shadow: 0 14px 28px rgba(10, 20, 35, .08);
 	}
 
