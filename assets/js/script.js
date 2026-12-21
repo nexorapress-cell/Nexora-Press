@@ -1,3 +1,4 @@
+
 /* =========================================================
    MOBILE NAVIGATION
 ========================================================= */
@@ -390,7 +391,7 @@ if ('IntersectionObserver' in window) {
 
 /* =========================================================
    BOOK CATALOG
-   Filter + Search + Sort + Load More
+   Multiple Categories + Search + Sort + Load More
 ========================================================= */
 
 const catalogGrid = document.querySelector('.catalog-grid');
@@ -419,6 +420,40 @@ const CATALOG_LOAD_AMOUNT = 20;
 
 
 /* =========================================================
+   NORMALIZE TEXT
+========================================================= */
+
+function normalizeCatalogText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+
+/* =========================================================
+   MULTIPLE CATEGORY SUPPORT
+
+   Example:
+   data-category="christmas fantasy children classics"
+
+   Supported:
+   Single category
+   Multiple categories
+   Space-separated categories
+   Comma-separated categories
+========================================================= */
+
+function getBookCategories(value) {
+  return String(value || '')
+    .toLowerCase()
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+}
+
+
+/* =========================================================
    BOOK DATA
 ========================================================= */
 
@@ -431,20 +466,41 @@ const catalogBooks = cards.map((card, index) => {
     : '';
 
   const details = detailsElement
-    ? detailsElement.textContent.trim()
+    ? detailsElement.textContent
+        .replace(/Â·/g, '·')
+        .trim()
     : '';
 
   const detailsParts = details
     .split('·')
     .map(item => item.trim());
 
+  const author = detailsParts[0] || '';
+
+  const categories = getBookCategories(
+    card.dataset.category
+  );
+
+  const language = normalizeCatalogText(
+    card.dataset.language
+  );
+
+  const categoryText = categories
+    .join(' ')
+    .replace(/-/g, ' ');
+
+  const searchText = normalizeCatalogText(
+    `${title} ${author} ${details} ${categories.join(' ')} ${categoryText} ${language}`
+  );
+
   return {
     element: card,
     index,
     title,
-    author: detailsParts[0] || '',
-    category: card.dataset.category || '',
-    searchText: `${title} ${details}`.toLowerCase()
+    author,
+    categories,
+    language,
+    searchText
   };
 });
 
@@ -457,6 +513,7 @@ function sortCatalogBooks(bookList) {
   const sortedBooks = [...bookList];
 
   switch (catalogSort) {
+
     case 'default':
       sortedBooks.sort((a, b) => {
         return a.index - b.index;
@@ -529,6 +586,7 @@ function sortCatalogBooks(bookList) {
 
 /* =========================================================
    UPDATE CATALOG
+   Multiple Category Filtering
 ========================================================= */
 
 function updateCatalog() {
@@ -537,39 +595,69 @@ function updateCatalog() {
   }
 
   const filteredBooks = catalogBooks.filter(book => {
+
+    /* Match selected category */
+
     const categoryMatches =
       activeFilter === 'all' ||
-      book.category === activeFilter;
+      book.categories.includes(activeFilter);
+
+
+    /* Match title, author, category or language */
 
     const searchMatches =
       !catalogSearch ||
-      book.searchText.includes(catalogSearch);
+      catalogSearch
+        .split(/\s+/)
+        .every(word => book.searchText.includes(word));
+
 
     return categoryMatches && searchMatches;
   });
 
+
+  /* Sort filtered books */
+
   const sortedBooks = sortCatalogBooks(filteredBooks);
+
+
+  /* Apply visible book limit */
 
   const visibleBooks = sortedBooks.slice(
     0,
     catalogVisibleLimit
   );
 
+
+  /* Hide all books */
+
   catalogBooks.forEach(book => {
     book.element.classList.add('hidden');
   });
+
+
+  /* Arrange books according to sorting */
 
   sortedBooks.forEach(book => {
     catalogGrid.appendChild(book.element);
   });
 
+
+  /* Display visible books */
+
   visibleBooks.forEach(book => {
     book.element.classList.remove('hidden');
   });
 
+
+  /* Update total matching book count */
+
   if (catalogCount) {
     catalogCount.textContent = sortedBooks.length;
   }
+
+
+  /* Display empty message */
 
   if (catalogEmpty) {
     catalogEmpty.classList.toggle(
@@ -577,6 +665,9 @@ function updateCatalog() {
       sortedBooks.length !== 0
     );
   }
+
+
+  /* Show or hide Load More button */
 
   if (loadMoreButton) {
     const hasMoreBooks =
@@ -592,18 +683,30 @@ function updateCatalog() {
 
 /* =========================================================
    CATEGORY FILTERS
+
+   Automatically supports existing and future categories.
 ========================================================= */
 
 filters.forEach(button => {
+
+  button.setAttribute(
+    'aria-pressed',
+    button.classList.contains('active') ? 'true' : 'false'
+  );
+
   button.addEventListener('click', () => {
+
     filters.forEach(item => {
       item.classList.remove('active');
+      item.setAttribute('aria-pressed', 'false');
     });
 
     button.classList.add('active');
+    button.setAttribute('aria-pressed', 'true');
 
-    activeFilter =
-      button.dataset.filter || 'all';
+    activeFilter = normalizeCatalogText(
+      button.dataset.filter || 'all'
+    );
 
     catalogVisibleLimit = CATALOG_LOAD_AMOUNT;
 
@@ -618,9 +721,10 @@ filters.forEach(button => {
 
 if (searchInput) {
   searchInput.addEventListener('input', event => {
-    catalogSearch = event.target.value
-      .toLowerCase()
-      .trim();
+
+    catalogSearch = normalizeCatalogText(
+      event.target.value
+    );
 
     catalogVisibleLimit = CATALOG_LOAD_AMOUNT;
 
@@ -635,6 +739,7 @@ if (searchInput) {
 
 if (sortSelect) {
   sortSelect.addEventListener('change', event => {
+
     catalogSort = event.target.value || 'default';
 
     catalogVisibleLimit = CATALOG_LOAD_AMOUNT;
@@ -650,6 +755,7 @@ if (sortSelect) {
 
 if (loadMoreButton) {
   loadMoreButton.addEventListener('click', () => {
+
     catalogVisibleLimit += CATALOG_LOAD_AMOUNT;
 
     updateCatalog();
@@ -663,25 +769,46 @@ if (loadMoreButton) {
 
 if (catalogReset) {
   catalogReset.addEventListener('click', () => {
+
     activeFilter = 'all';
     catalogSearch = '';
     catalogSort = 'default';
     catalogVisibleLimit = CATALOG_LOAD_AMOUNT;
 
+
+    /* Reset search input */
+
     if (searchInput) {
       searchInput.value = '';
     }
+
+
+    /* Reset sorting */
 
     if (sortSelect) {
       sortSelect.value = 'default';
     }
 
+
+    /* Reset category buttons */
+
     filters.forEach(button => {
-      button.classList.toggle(
-        'active',
-        (button.dataset.filter || 'all') === 'all'
+
+      const isAll =
+        normalizeCatalogText(
+          button.dataset.filter || 'all'
+        ) === 'all';
+
+      button.classList.toggle('active', isAll);
+
+      button.setAttribute(
+        'aria-pressed',
+        isAll ? 'true' : 'false'
       );
     });
+
+
+    /* Refresh catalogue */
 
     updateCatalog();
   });
@@ -692,7 +819,7 @@ if (catalogReset) {
    INITIALIZE CATALOG
 ========================================================= */
 
-if (catalogGrid && cards.length) {
+if (catalogGrid) {
   updateCatalog();
 }
 
@@ -702,11 +829,13 @@ if (catalogGrid && cards.length) {
 ========================================================= */
 
 document.addEventListener('keydown', event => {
+
   if (!slides.length) {
     return;
   }
 
   const activeElement = document.activeElement;
+
   const activeTag = activeElement
     ? activeElement.tagName.toLowerCase()
     : '';
@@ -740,6 +869,7 @@ document.addEventListener('keydown', event => {
 ========================================================= */
 
 document.addEventListener('visibilitychange', () => {
+
   if (!slides.length || slides.length <= 1) {
     return;
   }
@@ -757,6 +887,7 @@ document.addEventListener('visibilitychange', () => {
 ========================================================= */
 
 document.addEventListener('visibilitychange', () => {
+
   if (!booksTrack || bookCards.length <= getBooksPerView()) {
     return;
   }
@@ -767,3 +898,9 @@ document.addEventListener('visibilitychange', () => {
     startBookAutoSlide();
   }
 });
+
+
+/* =========================================================
+   END OF JAVASCRIPT
+   NEXORA PRESS
+========================================================= */
